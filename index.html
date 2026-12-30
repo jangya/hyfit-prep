@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hyfit Prep — Daily Plan &amp; Log</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tab-active {
+      background-color: #0f172a;
+      color: #ffffff;
+    }
+    .tab-inactive {
+      background-color: transparent;
+      color: #475569;
+    }
+    .tab-inactive:hover {
+      background-color: #e2e8f0;
+      color: #0f172a;
+    }
+    .day-pill-active {
+      background-color: #ea580c;
+      color: #ffffff;
+      border-color: #ea580c;
+    }
+    .day-pill-inactive {
+      background-color: #ffffff;
+      color: #334155;
+      border-color: #e2e8f0;
+    }
+    .toast-enter {
+      animation: fadeUp 0.2s ease-out;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translate(-50%, 10px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    /* Custom scrollbar for horizontal day strip on narrow screens */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white border-b border-slate-200">
+    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-orange-600 shrink-0"></span>
+          <h1 class="text-lg font-extrabold tracking-tight text-slate-900 truncate">Hyfit Prep</h1>
+          <span class="hidden sm:inline-block text-xs font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">Open Male</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-0.5" id="raceCountdown">Race target: Feb 21, 2027 · KTPO, Whitefield</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="exportBtn" type="button" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition">
+          Export JSON
+        </button>
+        <label for="importInput" class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition cursor-pointer">
+          Import
+        </label>
+        <input id="importInput" type="file" accept=".json,application/json" class="hidden" />
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-4xl mx-auto px-4 pb-2.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Main navigation">
+      <button type="button" data-tab="dailies" class="nav-tab tab-active px-3.5 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition">
+        Dailies
+      </button>
+      <button type="button" data-tab="format" class="nav-tab tab-inactive px-3.5 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition">
+        Race Format
+      </button>
+      <button type="button" data-tab="logs" class="nav-tab tab-inactive px-3.5 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition">
+        Daily Logs
+      </button>
+      <button type="button" data-tab="timer" class="nav-tab tab-inactive px-3.5 py-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition">
+        Timer
+      </button>
+    </nav>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 pt-4">
+    <!-- TAB 1: DAILIES -->
+    <section id="tab-dailies" class="tab-panel space-y-4">
+      <!-- Day Selector -->
+      <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1" id="dayStrip"></div>
+
+      <!-- Selected Day Summary Card -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-3.5 bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="dayTitle" class="text-base font-bold">Monday</span>
+              <span id="dayTag" class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-orange-600 text-white">Lower + Hinge</span>
+            </div>
+            <p id="dayFocus" class="text-xs text-slate-300 mt-0.5">Strength A · Cult Gym</p>
+          </div>
+          <div class="text-xs bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg text-slate-200">
+            <span class="text-slate-400">Watch:</span> <strong id="dayWatch" class="text-white">Traditional Strength Training</strong>
+          </div>
+        </div>
+
+        <!-- Progress bar -->
+        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
+          <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+            <div id="dayProgressBar" class="h-full bg-orange-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <span id="dayProgressText" class="text-xs font-semibold text-slate-600 whitespace-nowrap">0 / 0 done</span>
+          <button id="resetDayChecksBtn" type="button" class="text-xs font-medium text-slate-500 hover:text-orange-600 whitespace-nowrap transition">
+            Reset checks
+          </button>
+        </div>
+
+        <!-- Exercise List -->
+        <div id="exerciseList" class="divide-y divide-slate-100"></div>
+
+        <!-- Add Custom Exercise Form -->
+        <div class="p-4 bg-slate-50 border-t border-slate-200">
+          <form id="addExerciseForm" class="flex flex-col sm:flex-row gap-2">
+            <input id="newExName" type="text" placeholder="Add exercise (e.g. Kettlebell Swings)" class="flex-1 text-sm px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500" required />
+            <input id="newExDetail" type="text" placeholder="Sets × reps / load / rest" class="sm:w-56 text-sm px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500" required />
+            <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold whitespace-nowrap transition">
+              + Add
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Daily Yoga & Warm-up reminder -->
+      <div class="bg-orange-50 border border-orange-200 rounded-xl px-4 py-3 text-xs text-orange-950 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <strong class="text-orange-800">Quick Warm-Up (Mon/Tue/Wed/Fri):</strong> 3 min easy jog + 10 hip hinges (flat spine) + 10 air squats + 5 world's greatest stretches/side.
+        </div>
+        <button id="resetPlanBtn" type="button" class="text-orange-700 hover:text-orange-900 font-semibold underline shrink-0 text-left sm:text-right">
+          Restore default plan
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 2: RACE FORMAT -->
+    <section id="tab-format" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4 pb-3 border-b border-slate-200">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Hyfit Games — Open Male Standards</h2>
+            <p class="text-xs text-slate-500">1,200 m total running (200 m before each station) · 6 stations · Cognitive start &amp; finish</p>
+          </div>
+          <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 self-start sm:self-auto">KTPO, Whitefield</span>
+        </div>
+
+        <div class="space-y-2.5" id="raceFormatList"></div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+        <h3 class="text-sm font-bold text-slate-900 mb-2">Spine-Safe Movement Check</h3>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          On <strong>Station 05 (Front Carry)</strong>, <strong>Station 06 (Tyre Flips)</strong>, and <strong>RDLs</strong>, push your <strong>hips back first</strong> with soft unlocked knees and a flat, braced spine. Avoid rounded-back pulls under fatigue—stop a set if your lower back starts doing the work instead of your glutes and hamstrings.
+        </p>
+      </div>
+    </section>
+
+    <!-- TAB 3: DAILY LOGS -->
+    <section id="tab-logs" class="tab-panel hidden space-y-4">
+      <!-- Stats Row -->
+      <div class="grid grid-cols-3 gap-3">
+        <div class="bg-white rounded-xl border border-slate-200 p-3 text-center">
+          <div id="statCount" class="text-xl font-extrabold text-slate-900">0</div>
+          <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide mt-0.5">Logs Saved</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-3 text-center">
+          <div id="statBestSim" class="text-xl font-extrabold text-orange-600">—</div>
+          <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide mt-0.5">Best Sim</div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-3 text-center">
+          <div id="statRecall" class="text-xl font-extrabold text-slate-900">—</div>
+          <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wide mt-0.5">Recall Pass</div>
+        </div>
+      </div>
+
+      <!-- New Log Form -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+        <h2 class="text-sm font-bold text-slate-900 mb-3">Log Today's Session</h2>
+        <form id="logForm" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label for="logDate" class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
+              <input id="logDate" type="date" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500" required />
+            </div>
+            <div>
+              <label for="logType" class="block text-xs font-semibold text-slate-600 mb-1">Session Type</label>
+              <select id="logType" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
+                <option value="Strength A">Strength A (Lower + Hinge)</option>
+                <option value="Engine / Runs">Engine / Runs (200 m)</option>
+                <option value="Strength B">Strength B (Upper + Grip)</option>
+                <option value="Active Recovery">Active Recovery (Zone 2)</option>
+                <option value="Hybrid Sim">Hybrid Sim (Race Practice)</option>
+                <option value="Easy Flush">Easy Flush / Technique</option>
+                <option value="Rest / Yoga">Rest / Yoga</option>
+              </select>
+            </div>
+            <div>
+              <label for="logSimTime" class="block text-xs font-semibold text-slate-600 mb-1">Total Time (mm:ss)</label>
+              <input id="logSimTime" type="text" placeholder="e.g. 24:30" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label for="logRun1" class="block text-xs font-semibold text-slate-600 mb-1">Run 1 (sec)</label>
+              <input id="logRun1" type="number" min="0" placeholder="65" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            </div>
+            <div>
+              <label for="logRun6" class="block text-xs font-semibold text-slate-600 mb-1">Run 6 (sec)</label>
+              <input id="logRun6" type="number" min="0" placeholder="72" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            </div>
+            <div>
+              <label for="logRestHr" class="block text-xs font-semibold text-slate-600 mb-1">Resting HR</label>
+              <input id="logRestHr" type="number" min="30" max="140" placeholder="58" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            </div>
+            <div>
+              <label for="logHrRec" class="block text-xs font-semibold text-slate-600 mb-1">60s HR Drop</label>
+              <input id="logHrRec" type="number" min="0" max="100" placeholder="28" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="logWeakest" class="block text-xs font-semibold text-slate-600 mb-1">Weakest Station (optional)</label>
+              <select id="logWeakest" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
+                <option value="">None / N/A</option>
+                <option value="01 Step-Ups">01 DB Step-Ups</option>
+                <option value="02 Farmer's Carry">02 Farmer's Carry</option>
+                <option value="03 Bear Crawl">03 Bear Crawl</option>
+                <option value="04 Burpees">04 Burpees</option>
+                <option value="05 Front Carry + Squats">05 Front Carry + Squats</option>
+                <option value="06 Tyre Flips">06 Tyre Flips</option>
+              </select>
+            </div>
+            <div>
+              <label for="logRecall" class="block text-xs font-semibold text-slate-600 mb-1">Cognitive Recall</label>
+              <select id="logRecall" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
+                <option value="N/A">Not practiced</option>
+                <option value="Pass">Pass</option>
+                <option value="Fail">Fail</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label for="logNotes" class="block text-xs font-semibold text-slate-600 mb-1">Notes</label>
+            <textarea id="logNotes" rows="2" placeholder="How did grip, breathing, and lower back feel?" class="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500"></textarea>
+          </div>
+
+          <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-bold transition">
+            Save Log Entry
+          </button>
+        </form>
+      </div>
+
+      <!-- Saved Logs List -->
+      <div class="space-y-2.5" id="logsList"></div>
+    </section>
+
+    <!-- TAB 4: TIMER -->
+    <section id="tab-timer" class="tab-panel hidden space-y-4">
+      <!-- Stopwatch with Splits -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 text-center">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Simulation Stopwatch</h2>
+        <div id="swDisplay" class="text-5xl font-extrabold tabular-nums tracking-tight text-slate-900 my-3">00:00.0</div>
+        <div class="flex flex-wrap justify-center gap-2 mt-4">
+          <button id="swToggleBtn" type="button" class="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition min-w-[110px]">
+            Start
+          </button>
+          <button id="swLapBtn" type="button" class="px-5 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-bold transition disabled:opacity-40" disabled>
+            Mark Split
+          </button>
+          <button id="swResetBtn" type="button" class="px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition">
+            Reset
+          </button>
+        </div>
+        <div id="swLaps" class="mt-4 text-left divide-y divide-slate-100 max-h-56 overflow-y-auto"></div>
+      </div>
+
+      <!-- Rest Countdown -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 text-center">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Rest Timer</h2>
+        <div id="rtDisplay" class="text-4xl font-extrabold tabular-nums text-slate-900 my-2">01:00</div>
+        <div class="flex justify-center gap-2 mt-3 mb-4">
+          <button type="button" data-sec="45" class="rt-preset px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700">45s</button>
+          <button type="button" data-sec="60" class="rt-preset px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700">60s</button>
+          <button type="button" data-sec="90" class="rt-preset px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700">90s</button>
+          <button type="button" data-sec="180" class="rt-preset px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700">3m</button>
+        </div>
+        <div class="flex justify-center gap-2">
+          <button id="rtToggleBtn" type="button" class="px-6 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition min-w-[110px]">
+            Start
+          </button>
+          <button id="rtResetBtn" type="button" class="px-5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition">
+            Reset
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-lg toast-enter"></div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'hyfit_prep_state_v1';
+
+      const DEFAULT_PLAN = {
+        Mon: {
+          title: 'Monday',
+          short: 'Mon',
+          focus: 'Strength A · Cult Gym',
+          tag: 'Lower + Hinge',
+          watch: 'Traditional Strength Training (or WatchGymRepCounter)',
+          exercises: [
+            { id: 'mon-1', name: 'Dumbbell Step-Ups (16" box)', detail: '3 × 10/leg · 6–8 kg/hand (build to 10 kg) · Rest 60–90s', done: false },
+            { id: 'mon-2', name: 'DB Romanian Deadlift (hip hinge)', detail: '3 × 8 · flat spine, hinge hips back · Rest 90s', done: false },
+            { id: 'mon-3', name: 'Goblet Squat (DB/KB)', detail: '3 × 10 · 12–16 kg · Rest 60–90s', done: false },
+            { id: 'mon-4', name: 'Dead Bugs (spine-friendly core)', detail: '3 × 10/side · slow, back flat · Rest 45s', done: false },
+            { id: 'mon-5', name: 'Pallof Press (cable/band)', detail: '3 × 10/side · anti-rotation brace · Rest 45s', done: false },
+            { id: 'mon-6', name: 'Daily Yoga / Mobility', detail: '15–20 min · hips & hamstrings', done: false }
+          ]
+        },
+        Tue: {
+          title: 'Tuesday',
+          short: 'Tue',
+          focus: 'Engine / Runs · Treadmill',
+          tag: '200 m Intervals',
+          watch: 'Indoor Run (mark Segment per 200 m)',
+          exercises: [
+            { id: 'tue-1', name: 'Easy Jog Warm-Up', detail: '5 min · conversational pace · 1% incline', done: false },
+            { id: 'tue-2', name: '200 m Treadmill Repeats', detail: '6–8 × 200 m · 60–75s/rep (1–2% incline) · 60–90s walk rest', done: false },
+            { id: 'tue-3', name: 'Cool-Down Walk', detail: '3–5 min easy walk', done: false },
+            { id: 'tue-4', name: 'Daily Yoga / Mobility', detail: '15–20 min · calves & hip flexors', done: false }
+          ]
+        },
+        Wed: {
+          title: 'Wednesday',
+          short: 'Wed',
+          focus: 'Strength B · Cult Gym',
+          tag: 'Upper + Grip',
+          watch: 'Traditional Strength Training',
+          exercises: [
+            { id: 'wed-1', name: 'DB Overhead Press', detail: '3 × 8 · controlled lockout · Rest 60–90s', done: false },
+            { id: 'wed-2', name: 'DB / Cable Single-Arm Row', detail: '3 × 10/side · no twisting · Rest 60s', done: false },
+            { id: 'wed-3', name: "KB Farmer's Carry", detail: '4 × 45–60s walk · 12–16 kg/hand · Rest 60–90s', done: false },
+            { id: 'wed-4', name: 'Dead Hang (pull-up bar)', detail: '3 × 30–45s · pack shoulders · Rest 60s', done: false },
+            { id: 'wed-5', name: 'Bear Crawl Drills', detail: '3 × 15 m · knees low, steady core · Rest 60s', done: false },
+            { id: 'wed-6', name: 'Daily Yoga / Mobility', detail: '15–20 min · shoulders & wrists', done: false }
+          ]
+        },
+        Thu: {
+          title: 'Thursday',
+          short: 'Thu',
+          focus: 'Active Recovery · Zone 2',
+          tag: 'Aerobic',
+          watch: 'Indoor Walk / Cycling + Yoga',
+          exercises: [
+            { id: 'thu-1', name: 'Easy Walk or Stationary Bike', detail: '25–30 min · conversational pace', done: false },
+            { id: 'thu-2', name: 'Extended Yoga / Mobility Flow', detail: '20–25 min · hips, hamstrings, shoulders & thoracic spine', done: false }
+          ]
+        },
+        Fri: {
+          title: 'Friday',
+          short: 'Fri',
+          focus: 'Hybrid Simulation · Cult Gym',
+          tag: 'Race Practice',
+          watch: 'HIIT Custom (Hyfit Sim · double-tap splits)',
+          exercises: [
+            { id: 'fri-1', name: 'Cognitive Start', detail: 'Memorise 5–6 colour sequence (10 s) before starting', done: false },
+            { id: 'fri-2', name: 'Wks 1–2 Mini-Sim (3 stations)', detail: '200 m run → Step-Ups (30) · Carry (100 m) · Burpees (15)', done: false },
+            { id: 'fri-3', name: 'Wks 3–4 Half-Sim (4 stations)', detail: 'Move to race weights (10 kg/16 kg) + add 20 m Bear Crawl', done: false },
+            { id: 'fri-4', name: 'Wks 5–7 Full Sim (6 stations)', detail: 'All 6 stations + 200 m runs before each', done: false },
+            { id: 'fri-5', name: 'Cognitive Finish', detail: 'Recall colour sequence under fatigue & stop timer', done: false },
+            { id: 'fri-6', name: 'Daily Yoga / Mobility', detail: '15–20 min · gentle full-body recovery', done: false }
+          ]
+        },
+        Sat: {
+          title: 'Saturday',
+          short: 'Sat',
+          focus: 'Easy Flush & Technique',
+          tag: 'Low Fatigue',
+          watch: 'Outdoor/Indoor Walk + Yoga',
+          exercises: [
+            { id: 'sat-1', name: 'Light Walk or Easy Jog', detail: '20–30 min · easy effort', done: false },
+            { id: 'sat-2', name: 'Slow Burpee Pacing Practice', detail: '2 × 8 reps · smooth breathing, no clock', done: false },
+            { id: 'sat-3', name: 'Bodyweight Hip Hinge Drills', detail: '2 × 10 reps · flat neutral spine check', done: false },
+            { id: 'sat-4', name: 'Daily Yoga / Mobility', detail: '15–20 min', done: false }
+          ]
+        },
+        Sun: {
+          title: 'Sunday',
+          short: 'Sun',
+          focus: 'Full Rest & Data Review',
+          tag: 'Review',
+          watch: 'Yoga + Mac Mini MetricBridge sync',
+          exercises: [
+            { id: 'sun-1', name: 'Restorative Yoga / Stretching', detail: '15–20 min light flow', done: false },
+            { id: 'sun-2', name: 'Sync & Weekly Log Review', detail: 'Record resting HR, Run 1 vs 6 split, and weakest station', done: false }
+          ]
+        }
+      };
+
+      const RACE_FORMAT = [
+        { code: '00', name: 'Cognitive Start', spec: 'Memorise a colour sequence (timer running)', sub: 'Flash 5–6 colours on phone for 10s' },
+        { code: 'RUN', name: '200 m Run (×6)', spec: 'Before each of the 6 stations (1,200 m total)', sub: 'Treadmill at 1–2% incline' },
+        { code: '01', name: 'Dumbbell Step-Ups', spec: '10 kg each hand · 30 reps · 16" box', sub: '10 kg DBs + plyo box or sturdy bench' },
+        { code: '02', name: "Farmer's Carry", spec: '16 kg each hand (kettlebells) · 200 m', sub: '16 kg KBs around turf/floor (count laps)' },
+        { code: '03', name: 'Bear Crawl', spec: '20 m distance', sub: 'Turf lane, mat strip, or 4 × 5 m shuttles' },
+        { code: '04', name: 'Burpees', spec: '30 reps', sub: 'Floor space (pace as 3 × 10 w/ 5s breaths)' },
+        { code: '05', name: 'Front Carry + Air Squats', spec: '30 kg sandbag (20 m) + 30 air squats', sub: '30 kg barbell/DBs/goblet hold + 30 squats' },
+        { code: '06', name: 'Tyre Flips', spec: '50 kg load · 30 flips', sub: 'Heavy KB swings (20–24 kg) or slam ball' },
+        { code: '07', name: 'Cognitive Finish', spec: 'Recall colour sequence from start under fatigue', sub: 'Speak or tap sequence before stopping timer' }
+      ];
+
+      const DAY_ORDER = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+      function clone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function todayKey() {
+        const map = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        return map[new Date().getDay()];
+      }
+
+      function todayIso() {
+        const d = new Date();
+        const tzOffset = d.getTimezoneOffset() * 60000;
+        return new Date(d.getTime() - tzOffset).toISOString().slice(0, 10);
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.plan && Array.isArray(parsed.logs)) {
+              return parsed;
+            }
+          }
+        } catch (e) {
+          // ignore storage errors in restricted environments
+        }
+        return { plan: clone(DEFAULT_PLAN), logs: [] };
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          // ignore storage errors
+        }
+      }
+
+      let state = loadState();
+      let selectedDay = todayKey();
+      let toastTimer = null;
+
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+      }
+
+      function updateCountdown() {
+        const el = document.getElementById('raceCountdown');
+        const raceDate = new Date('2027-02-21T06:00:00+05:30');
+        const now = new Date();
+        const days = Math.ceil((raceDate - now) / (1000 * 60 * 60 * 24));
+        if (days > 0) {
+          el.textContent = `${days} days to race · Feb 21, 2027 · KTPO, Whitefield`;
+        } else if (days === 0) {
+          el.textContent = 'Race day · KTPO, Whitefield';
+        } else {
+          el.textContent = 'Hyfit Games Open Male · KTPO, Whitefield';
+        }
+      }
+
+      // Tabs
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-tab');
+          document.querySelectorAll('.nav-tab').forEach(b => {
+            b.classList.toggle('tab-active', b === btn);
+            b.classList.toggle('tab-inactive', b !== btn);
+          });
+          document.querySelectorAll('.tab-panel').forEach(p => {
+            p.classList.toggle('hidden', p.id !== `tab-${target}`);
+          });
+        });
+      });
+
+      // Render Day Strip
+      function renderDayStrip() {
+        const strip = document.getElementById('dayStrip');
+        strip.innerHTML = DAY_ORDER.map(dayKey => {
+          const d = state.plan[dayKey];
+          const doneCount = d.exercises.filter(e => e.done).length;
+          const total = d.exercises.length;
+          const active = dayKey === selectedDay;
+          return `
+            <button type="button" data-day="${dayKey}" class="day-pill shrink-0 px-3.5 py-2 rounded-xl border text-center transition min-w-[66px] ${active ? 'day-pill-active shadow-sm' : 'day-pill-inactive hover:bg-slate-50'}">
+              <div class="text-xs font-bold">${d.short}</div>
+              <div class="text-[10px] mt-0.5 ${active ? 'text-orange-100' : 'text-slate-400'}">${doneCount}/${total}</div>
+            </button>
+          `;
+        }).join('');
+
+        strip.querySelectorAll('.day-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            selectedDay = btn.getAttribute('data-day');
+            renderDailies();
+          });
+        });
+      }
+
+      // Render Dailies
+      function renderDailies() {
+        renderDayStrip();
+        const day = state.plan[selectedDay];
+        document.getElementById('dayTitle').textContent = day.title;
+        document.getElementById('dayTag').textContent = day.tag;
+        document.getElementById('dayFocus').textContent = day.focus;
+        document.getElementById('dayWatch').textContent = day.watch;
+
+        const doneCount = day.exercises.filter(e => e.done).length;
+        const total = day.exercises.length;
+        const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+        document.getElementById('dayProgressBar').style.width = `${pct}%`;
+        document.getElementById('dayProgressText').textContent = `${doneCount} / ${total} done`;
+
+        const list = document.getElementById('exerciseList');
+        if (total === 0) {
+          list.innerHTML = '<div class="px-4 py-8 text-center text-sm text-slate-400">No exercises added yet. Use the box below to add one.</div>';
+          return;
+        }
+
+        list.innerHTML = day.exercises.map(ex => `
+          <div class="px-4 py-3 flex items-start gap-3 hover:bg-slate-50/70 transition">
+            <input type="checkbox" data-ex-id="${ex.id}" ${ex.done ? 'checked' : ''} class="ex-check mt-1 w-5 h-5 rounded accent-orange-600 cursor-pointer shrink-0" />
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-semibold ${ex.done ? 'line-through text-slate-400' : 'text-slate-900'}">${escapeHtml(ex.name)}</div>
+              <div class="text-xs mt-0.5 ${ex.done ? 'text-slate-300' : 'text-slate-500'}">${escapeHtml(ex.detail)}</div>
+            </div>
+            <button type="button" data-del-id="${ex.id}" aria-label="Remove exercise" class="ex-del text-slate-300 hover:text-red-500 p-1 rounded transition shrink-0">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+          </div>
+        `).join('');
+
+        list.querySelectorAll('.ex-check').forEach(chk => {
+          chk.addEventListener('change', () => {
+            const id = chk.getAttribute('data-ex-id');
+            const ex = state.plan[selectedDay].exercises.find(item => item.id === id);
+            if (ex) {
+              ex.done = chk.checked;
+              saveState();
+              renderDailies();
+            }
+          });
+        });
+
+        list.querySelectorAll('.ex-del').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-del-id');
+            state.plan[selectedDay].exercises = state.plan[selectedDay].exercises.filter(item => item.id !== id);
+            saveState();
+            renderDailies();
+            showToast('Exercise removed');
+          });
+        });
+      }
+
+      document.getElementById('addExerciseForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const nameEl = document.getElementById('newExName');
+        const detailEl = document.getElementById('newExDetail');
+        const name = nameEl.value.trim();
+        const detail = detailEl.value.trim();
+        if (!name || !detail) return;
+        state.plan[selectedDay].exercises.push({
+          id: `${selectedDay.toLowerCase()}-${Date.now()}`,
+          name,
+          detail,
+          done: false
+        });
+        nameEl.value = '';
+        detailEl.value = '';
+        saveState();
+        renderDailies();
+        showToast('Added to ' + state.plan[selectedDay].title);
+      });
+
+      document.getElementById('resetDayChecksBtn').addEventListener('click', () => {
+        state.plan[selectedDay].exercises.forEach(ex => { ex.done = false; });
+        saveState();
+        renderDailies();
+        showToast('Checks reset for ' + state.plan[selectedDay].title);
+      });
+
+      document.getElementById('resetPlanBtn').addEventListener('click', () => {
+        state.plan = clone(DEFAULT_PLAN);
+        saveState();
+        renderDailies();
+        showToast('Default plan restored');
+      });
+
+      // Render Race Format
+      function renderRaceFormat() {
+        const container = document.getElementById('raceFormatList');
+        container.innerHTML = RACE_FORMAT.map(st => `
+          <div class="flex items-start gap-3 p-3 rounded-xl border border-slate-100 bg-slate-50/70">
+            <span class="shrink-0 min-w-[42px] text-center text-[11px] font-extrabold px-2 py-1 rounded-lg ${st.code === 'RUN' ? 'bg-orange-100 text-orange-700' : 'bg-slate-900 text-white'}">${st.code}</span>
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-bold text-slate-900">${escapeHtml(st.name)}</div>
+              <div class="text-xs font-medium text-slate-700 mt-0.5">${escapeHtml(st.spec)}</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">Cult gym swap: ${escapeHtml(st.sub)}</div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Logs
+      function parseSimSeconds(str) {
+        if (!str || !str.includes(':')) return null;
+        const parts = str.trim().split(':').map(Number);
+        if (parts.length !== 2 || parts.some(isNaN)) return null;
+        return parts[0] * 60 + parts[1];
+      }
+
+      function renderLogs() {
+        document.getElementById('statCount').textContent = state.logs.length;
+
+        const simEntries = state.logs
+          .map(l => ({ raw: l.simTime, sec: parseSimSeconds(l.simTime) }))
+          .filter(x => x.sec !== null && x.sec > 0);
+        if (simEntries.length > 0) {
+          simEntries.sort((a, b) => a.sec - b.sec);
+          document.getElementById('statBestSim').textContent = simEntries[0].raw;
+        } else {
+          document.getElementById('statBestSim').textContent = '—';
+        }
+
+        const recallEntries = state.logs.filter(l => l.recall === 'Pass' || l.recall === 'Fail');
+        if (recallEntries.length > 0) {
+          const passes = recallEntries.filter(l => l.recall === 'Pass').length;
+          document.getElementById('statRecall').textContent = `${Math.round((passes / recallEntries.length) * 100)}%`;
+        } else {
+          document.getElementById('statRecall').textContent = '—';
+        }
+
+        const list = document.getElementById('logsList');
+        if (state.logs.length === 0) {
+          list.innerHTML = '<div class="bg-white rounded-xl border border-slate-200 px-4 py-8 text-center text-sm text-slate-400">No logs yet. Record your first workout above to start tracking trends.</div>';
+          return;
+        }
+
+        const sorted = [...state.logs].sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.id - a.id);
+        list.innerHTML = sorted.map(log => {
+          const chips = [];
+          if (log.simTime) chips.push(`Time: ${log.simTime}`);
+          if (log.run1 && log.run6) chips.push(`Run 1→6: ${log.run1}s → ${log.run6}s`);
+          else if (log.run1) chips.push(`Run 1: ${log.run1}s`);
+          if (log.restHr) chips.push(`RHR: ${log.restHr}`);
+          if (log.hrRec) chips.push(`60s Drop: ${log.hrRec}`);
+          if (log.weakest) chips.push(`Weakest: ${log.weakest}`);
+          if (log.recall && log.recall !== 'N/A') chips.push(`Recall: ${log.recall}`);
+
+          return `
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-sm font-bold text-slate-900">${escapeHtml(log.type)}</span>
+                    <span class="text-xs font-medium text-slate-500">${escapeHtml(log.date)}</span>
+                  </div>
+                  ${chips.length > 0 ? `<div class="flex flex-wrap gap-1.5 mt-2">${chips.map(c => `<span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">${escapeHtml(c)}</span>`).join('')}</div>` : ''}
+                  ${log.notes ? `<p class="text-xs text-slate-600 mt-2 leading-relaxed">${escapeHtml(log.notes)}</p>` : ''}
+                </div>
+                <button type="button" data-log-del="${log.id}" aria-label="Delete log" class="log-del text-slate-300 hover:text-red-500 p-1 rounded transition shrink-0">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        list.querySelectorAll('.log-del').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = Number(btn.getAttribute('data-log-del'));
+            state.logs = state.logs.filter(l => l.id !== id);
+            saveState();
+            renderLogs();
+            showToast('Log deleted');
+          });
+        });
+      }
+
+      document.getElementById('logForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const entry = {
+          id: Date.now(),
+          date: document.getElementById('logDate').value || todayIso(),
+          type: document.getElementById('logType').value,
+          simTime: document.getElementById('logSimTime').value.trim(),
+          run1: document.getElementById('logRun1').value.trim(),
+          run6: document.getElementById('logRun6').value.trim(),
+          restHr: document.getElementById('logRestHr').value.trim(),
+          hrRec: document.getElementById('logHrRec').value.trim(),
+          weakest: document.getElementById('logWeakest').value,
+          recall: document.getElementById('logRecall').value,
+          notes: document.getElementById('logNotes').value.trim()
+        };
+        state.logs.push(entry);
+        saveState();
+        document.getElementById('logSimTime').value = '';
+        document.getElementById('logRun1').value = '';
+        document.getElementById('logRun6').value = '';
+        document.getElementById('logRestHr').value = '';
+        document.getElementById('logHrRec').value = '';
+        document.getElementById('logWeakest').value = '';
+        document.getElementById('logRecall').value = 'N/A';
+        document.getElementById('logNotes').value = '';
+        renderLogs();
+        showToast('Log saved');
+      });
+
+      // Export / Import JSON
+      document.getElementById('exportBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `hyfit_prep_backup_${todayIso()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Backup downloaded');
+      });
+
+      document.getElementById('importInput').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            if (parsed && parsed.plan && Array.isArray(parsed.logs)) {
+              state = parsed;
+              saveState();
+              renderDailies();
+              renderLogs();
+              showToast('Backup imported');
+            } else {
+              showToast('Invalid backup file format');
+            }
+          } catch (err) {
+            showToast('Could not read JSON file');
+          }
+          e.target.value = '';
+        };
+        reader.readAsText(file);
+      });
+
+      // Stopwatch
+      let swRunning = false;
+      let swStartTs = 0;
+      let swElapsed = 0;
+      let swInterval = null;
+      let swLaps = [];
+      let swLastSplit = 0;
+
+      function formatStopwatch(ms) {
+        const tenths = Math.floor((ms % 1000) / 100);
+        const totalSec = Math.floor(ms / 1000);
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+      }
+
+      function renderSwLaps() {
+        const el = document.getElementById('swLaps');
+        el.innerHTML = swLaps.map((lap, idx) => `
+          <div class="py-1.5 flex items-center justify-between text-xs tabular-nums">
+            <span class="font-bold text-slate-500">Split ${swLaps.length - idx}</span>
+            <span class="font-semibold text-orange-600">+${formatStopwatch(lap.delta)}</span>
+            <span class="font-bold text-slate-900">${formatStopwatch(lap.total)}</span>
+          </div>
+        `).join('');
+      }
+
+      document.getElementById('swToggleBtn').addEventListener('click', () => {
+        const btn = document.getElementById('swToggleBtn');
+        const lapBtn = document.getElementById('swLapBtn');
+        if (!swRunning) {
+          swRunning = true;
+          swStartTs = Date.now() - swElapsed;
+          btn.textContent = 'Pause';
+          lapBtn.disabled = false;
+          if (swInterval) clearInterval(swInterval);
+          swInterval = setInterval(() => {
+            swElapsed = Date.now() - swStartTs;
+            document.getElementById('swDisplay').textContent = formatStopwatch(swElapsed);
+          }, 100);
+        } else {
+          swRunning = false;
+          clearInterval(swInterval);
+          swInterval = null;
+          btn.textContent = 'Resume';
+          lapBtn.disabled = true;
+        }
+      });
+
+      document.getElementById('swLapBtn').addEventListener('click', () => {
+        if (!swRunning) return;
+        const total = Date.now() - swStartTs;
+        const delta = total - swLastSplit;
+        swLastSplit = total;
+        swLaps.unshift({ total, delta });
+        renderSwLaps();
+      });
+
+      document.getElementById('swResetBtn').addEventListener('click', () => {
+        swRunning = false;
+        if (swInterval) clearInterval(swInterval);
+        swInterval = null;
+        swElapsed = 0;
+        swLastSplit = 0;
+        swLaps = [];
+        document.getElementById('swDisplay').textContent = '00:00.0';
+        document.getElementById('swToggleBtn').textContent = 'Start';
+        document.getElementById('swLapBtn').disabled = true;
+        renderSwLaps();
+      });
+
+      // Rest Countdown Timer
+      let rtPreset = 60;
+      let rtRemaining = 60;
+      let rtRunning = false;
+      let rtInterval = null;
+
+      function formatCountdown(sec) {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      document.querySelectorAll('.rt-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+          rtPreset = Number(btn.getAttribute('data-sec'));
+          rtRemaining = rtPreset;
+          rtRunning = false;
+          if (rtInterval) clearInterval(rtInterval);
+          rtInterval = null;
+          document.getElementById('rtDisplay').textContent = formatCountdown(rtRemaining);
+          document.getElementById('rtToggleBtn').textContent = 'Start';
+        });
+      });
+
+      document.getElementById('rtToggleBtn').addEventListener('click', () => {
+        const btn = document.getElementById('rtToggleBtn');
+        if (!rtRunning) {
+          if (rtRemaining <= 0) rtRemaining = rtPreset;
+          rtRunning = true;
+          btn.textContent = 'Pause';
+          if (rtInterval) clearInterval(rtInterval);
+          rtInterval = setInterval(() => {
+            rtRemaining -= 1;
+            if (rtRemaining <= 0) {
+              rtRemaining = 0;
+              rtRunning = false;
+              clearInterval(rtInterval);
+              rtInterval = null;
+              btn.textContent = 'Start';
+              showToast('Rest complete — go!');
+            }
+            document.getElementById('rtDisplay').textContent = formatCountdown(rtRemaining);
+          }, 1000);
+        } else {
+          rtRunning = false;
+          clearInterval(rtInterval);
+          rtInterval = null;
+          btn.textContent = 'Resume';
+        }
+      });
+
+      document.getElementById('rtResetBtn').addEventListener('click', () => {
+        rtRunning = false;
+        if (rtInterval) clearInterval(rtInterval);
+        rtInterval = null;
+        rtRemaining = rtPreset;
+        document.getElementById('rtDisplay').textContent = formatCountdown(rtRemaining);
+        document.getElementById('rtToggleBtn').textContent = 'Start';
+      });
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Init
+      document.getElementById('logDate').value = todayIso();
+      updateCountdown();
+      renderDailies();
+      renderRaceFormat();
+      renderLogs();
+    })();
+  </script>
+</body>
+</html>
